@@ -1,5 +1,6 @@
 import { createCipheriv, createHash } from "node:crypto";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { env } from "../src/config/env.js";
 import { prisma } from "../src/lib/prisma.js";
 import { billingService } from "../src/services/billing.service.js";
 import { importService } from "../src/services/import.service.js";
@@ -83,6 +84,44 @@ describe("付款入帳", () => {
     expect(await balanceOf(owner.id)).toBe(0);
 
     await billingService.handleNewebPayNotify(signedNotify(payment.providerOrderNo!, 590, "T0005"));
+    expect(await balanceOf(owner.id)).toBe(199);
+  });
+});
+
+describe("Telegram 付款通知", () => {
+  afterEach(() => {
+    env.TELEGRAM_BOT_TOKEN = undefined;
+    env.TELEGRAM_CHAT_ID = undefined;
+    vi.unstubAllGlobals();
+  });
+
+  it("重複通知只傳一次，且不含付款人個資", async () => {
+    env.TELEGRAM_BOT_TOKEN = "test-token";
+    env.TELEGRAM_CHAT_ID = "1";
+    const send = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", send);
+    const owner = await createOwner(0);
+    const { payment } = await startCheckout(owner.id);
+    const body = signedNotify(payment.providerOrderNo!, 590, "T0100");
+
+    await billingService.handleNewebPayNotify(body);
+    await billingService.handleNewebPayNotify(body);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    const { text } = JSON.parse(send.mock.calls[0]![1].body);
+    expect(text).toContain("NT$590");
+    expect(text).not.toContain(owner.email);
+  });
+
+  it("Telegram 壞掉不影響入帳", async () => {
+    env.TELEGRAM_BOT_TOKEN = "test-token";
+    env.TELEGRAM_CHAT_ID = "1";
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
+    const owner = await createOwner(0);
+    const { payment } = await startCheckout(owner.id);
+
+    await billingService.handleNewebPayNotify(signedNotify(payment.providerOrderNo!, 590, "T0101"));
+
     expect(await balanceOf(owner.id)).toBe(199);
   });
 });

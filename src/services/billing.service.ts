@@ -10,6 +10,7 @@ import { AppError } from "../lib/http.js";
 import { prisma } from "../lib/prisma.js";
 import { emailService } from "./email.service.js";
 import { importService } from "./import.service.js";
+import { notifyOwner } from "./telegram.service.js";
 
 const provider = "newebpay";
 
@@ -152,6 +153,12 @@ async function notifyPaymentSuccess(paymentId: string) {
     include: { user: { select: { name: true, email: true } } }
   });
   if (!payment) return;
+  const orderNo = payment.providerOrderNo ?? payment.id;
+  const isTest = env.NEWEBPAY_ENV === "test" || env.NEWEBPAY_API_URL.includes("ccore.");
+  await notifyOwner(
+    `💰 MonMate 收到付款 NT$${payment.amountTotal ?? 0}\n` +
+      `入帳 ${payment.creditsGranted} 點｜訂單 …${orderNo.slice(-6)}｜${isTest ? "測試環境" : "正式"}`
+  );
   await emailService.sendPaymentNotification({
     userName: payment.user.name,
     userEmail: payment.user.email,
@@ -159,7 +166,7 @@ async function notifyPaymentSuccess(paymentId: string) {
     currency: payment.currency ?? "TWD",
     pricingTier: payment.pricingTier,
     creditsGranted: payment.creditsGranted,
-    providerOrderNo: payment.providerOrderNo ?? payment.id
+    providerOrderNo: orderNo
   });
 }
 

@@ -33,6 +33,8 @@ const envSchema = z.object({
   NEWEBPAY_VERSION: z.string().default("2.2"),
   GOOGLE_CLIENT_ID: optionalSecret,
   RESEND_API_KEY: optionalSecret,
+  TELEGRAM_BOT_TOKEN: optionalSecret,
+  TELEGRAM_CHAT_ID: optionalSecret,
   EVERY8D_UID: optionalSecret,
   EVERY8D_PWD: optionalSecret,
   BLOB_READ_WRITE_TOKEN: optionalSecret
